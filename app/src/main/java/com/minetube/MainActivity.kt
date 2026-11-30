@@ -120,11 +120,19 @@ private fun HomeScreen(onShare: () -> Unit, onJoin: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(stringRes(R.string.home_tagline), textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(28.dp))
+        Text("One phone taps Share, the OTHER taps Join.",
+            textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(20.dp))
         BigButton("Share my screen", onShare)
+        Spacer(Modifier.height(4.dp))
+        Text("I'll play the movie", fontSize = 12.sp, color = Color(0xFF8C97A8))
         Spacer(Modifier.height(16.dp))
         OutlinedBigButton("Join a friend", onJoin)
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(4.dp))
+        Text("I'll watch my friend's screen", fontSize = 12.sp, color = Color(0xFF8C97A8))
+        Spacer(Modifier.height(28.dp))
         Text(stringRes(R.string.drm_notice), fontSize = 12.sp, textAlign = TextAlign.Center,
             color = Color(0xFF8C97A8))
     }
@@ -175,6 +183,9 @@ private fun ShareScreen(onBack: () -> Unit) {
             }
             is ShareSession.State.Starting -> Loading("Starting…")
             is ShareSession.State.WaitingForViewer -> {
+                Text("Your friend must open MineTube and tap “Join a friend” (NOT Share), then paste this:",
+                    fontSize = 12.sp, color = Color(0xFF9AA6B8))
+                Spacer(Modifier.height(8.dp))
                 CodeBlock(label = "1 ) Send THIS code to your friend:", code = s.offerCode)
                 Spacer(Modifier.height(20.dp))
                 Text("2 ) Paste the code they send back:",
@@ -188,10 +199,12 @@ private fun ShareScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 BigButton("Connect") {
                     val decoded = SignalBlob.decode(answerInput)
-                    if (decoded?.kind == SignalBlob.Kind.ANSWER) {
-                        ShareSession.submitAnswer(decoded.sdp)
-                    } else {
-                        toast(context, "That isn't a valid reply code")
+                    when {
+                        decoded == null ->
+                            toast(context, "Not a MineTube code. Paste your friend's full reply code.")
+                        decoded.kind == SignalBlob.Kind.OFFER ->
+                            toast(context, "That's a Share code — your friend must tap 'Join a friend' (not Share) and send you THEIR reply code.")
+                        else -> ShareSession.submitAnswer(decoded.sdp)
                     }
                 }
             }
@@ -276,8 +289,11 @@ private fun JoinScreen(onBack: () -> Unit) {
         if (answerCode == null) {
             BigButton("Connect") {
                 val decoded = SignalBlob.decode(offerInput)
-                if (decoded?.kind != SignalBlob.Kind.OFFER) {
-                    toast(context, "That isn't a valid code"); return@BigButton
+                if (decoded == null) {
+                    toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@BigButton
+                }
+                if (decoded.kind == SignalBlob.Kind.ANSWER) {
+                    toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@BigButton
                 }
                 status = "Creating your reply code…"
                 RtcFactory.ensureInitialized(context)
