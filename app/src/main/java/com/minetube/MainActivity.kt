@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -156,7 +157,7 @@ private fun HomeScreen(onShare: () -> Unit, onJoin: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("Watch anything together, in sync.", fontSize = 15.sp, color = TextMut)
         Spacer(Modifier.weight(1f))
-        GradientButton("Share my screen", Icons.Filled.Share, onShare)
+        GradientButton("Share my screen", Icons.Filled.Share, onClick = onShare)
         Spacer(Modifier.height(14.dp))
         GhostButton("Join a friend", Icons.Filled.PlayArrow, onJoin)
         Spacer(Modifier.height(20.dp))
@@ -432,9 +433,9 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun GradientButton(text: String, icon: ImageVector?, onClick: () -> Unit) {
+private fun GradientButton(text: String, icon: ImageVector?, height: Dp = 58.dp, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(58.dp)
+        Modifier.fillMaxWidth().height(height)
             .shadow(16.dp, RoundedCornerShape(18.dp), spotColor = AccentB, ambientColor = AccentA)
             .clip(RoundedCornerShape(18.dp)).background(accent).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -515,10 +516,12 @@ private fun CodeCard(code: String) {
                 .border(1.dp, CardBorder, RoundedCornerShape(16.dp)).padding(16.dp),
         ) { Text(code, fontSize = 11.sp, color = Color(0xFFAEBAD0), maxLines = 3) }
         Spacer(Modifier.height(12.dp))
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             GhostSmall("Copy") { copyToClipboard(context, code); toast(context, "Copied") }
             Spacer(Modifier.size(12.dp))
-            Box(Modifier.weight(1f)) { GradientButton("Send on WhatsApp", null) { shareText(context, code) } }
+            Box(Modifier.weight(1f)) {
+                GradientButton("Send on WhatsApp", null, 52.dp) { shareText(context, code) }
+            }
         }
     }
 }
@@ -526,8 +529,8 @@ private fun CodeCard(code: String) {
 @Composable
 private fun GhostSmall(text: String, onClick: () -> Unit) {
     Box(
-        Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).border(1.5.dp, CardBorder, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(horizontal = 22.dp),
+        Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, CardBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = TextHi, fontWeight = FontWeight.SemiBold) }
 }
