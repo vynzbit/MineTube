@@ -85,7 +85,7 @@ class WebRtcManager(
         armEmit(onReady)
         connection.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(description: SessionDescription) {
-                connection.setLocalDescription(SimpleSdpObserver(), description)
+                connection.setLocalDescription(SimpleSdpObserver(), highQuality(description))
                 scheduleFallbackEmit()
             }
         }, MediaConstraints())
@@ -99,7 +99,7 @@ class WebRtcManager(
             override fun onSetSuccess() {
                 connection.createAnswer(object : SimpleSdpObserver() {
                     override fun onCreateSuccess(description: SessionDescription) {
-                        connection.setLocalDescription(SimpleSdpObserver(), description)
+                        connection.setLocalDescription(SimpleSdpObserver(), highQuality(description))
                         scheduleFallbackEmit()
                     }
                 }, MediaConstraints())
@@ -124,6 +124,26 @@ class WebRtcManager(
             encoding.maxBitrateBps = bitrateBps
         }
         sender.parameters = params
+    }
+
+    /** Tune SDP for high-fidelity STEREO Opus (WebRTC's default is mono, speech-tuned → distorts music). */
+    private fun highQuality(desc: SessionDescription): SessionDescription =
+        SessionDescription(desc.type, preferHighFidelityAudio(desc.description))
+
+    private fun preferHighFidelityAudio(sdp: String): String {
+        val lines = sdp.split("\r\n").toMutableList()
+        val opusPt = lines.firstOrNull { it.startsWith("a=rtpmap:") && it.contains("opus/48000") }
+            ?.substringAfter("a=rtpmap:")?.substringBefore(" ") ?: return sdp
+        val params = "stereo=1;sprop-stereo=1;maxaveragebitrate=256000;maxplaybackrate=48000;useinbandfec=1;cbr=0"
+        var found = false
+        for (i in lines.indices) {
+            if (lines[i].startsWith("a=fmtp:$opusPt ")) { lines[i] = "a=fmtp:$opusPt $params"; found = true }
+        }
+        if (!found) {
+            val idx = lines.indexOfFirst { it.startsWith("a=rtpmap:$opusPt ") }
+            if (idx >= 0) lines.add(idx + 1, "a=fmtp:$opusPt $params")
+        }
+        return lines.joinToString("\r\n")
     }
 
     private fun armEmit(onReady: (String) -> Unit) {

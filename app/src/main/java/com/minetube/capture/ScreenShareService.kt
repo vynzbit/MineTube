@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.WindowManager
 import com.minetube.MainActivity
 import com.minetube.R
+import com.minetube.rtc.MediaConstraintsHolder
 import com.minetube.rtc.RtcFactory
 import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
@@ -92,8 +93,9 @@ class ScreenShareService : Service() {
         systemAudio.start()
         sysAudio = systemAudio
 
-        // --- Audio track: mic input, with system audio mixed/overlaid by the injector ---
-        val audioSource = factory.createAudioSource(MediaConstraints())
+        // --- Audio track: mic input, with system audio mixed/overlaid by the injector.
+        // High-fidelity constraints turn off speech processing (AGC/NS/AEC) that distorts music. ---
+        val audioSource = factory.createAudioSource(MediaConstraintsHolder.highFidelityAudio())
         val audioTrack = factory.createAudioTrack("voice", audioSource)
 
         // --- PeerConnection (sharer) ---
@@ -108,7 +110,7 @@ class ScreenShareService : Service() {
         ShareSession.capturer = systemAudio
 
         manager.createOffer { offerSdp ->
-            manager.setMaxVideoBitrate(4_000_000)
+            manager.setMaxVideoBitrate(10_000_000)
             val code = SignalBlob.encode(SignalBlob.Kind.OFFER, offerSdp)
             ShareSession.setState(ShareSession.State.WaitingForViewer(code))
         }
@@ -202,9 +204,10 @@ class ScreenShareService : Service() {
             @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm)
             w = dm.widthPixels; h = dm.heightPixels
         }
+        // Keep native resolution for sharpness; only clamp very large displays.
         val longer = maxOf(w, h)
-        if (longer > 1600) {
-            val scale = 1600.0 / longer
+        if (longer > 2560) {
+            val scale = 2560.0 / longer
             w = (w * scale).toInt()
             h = (h * scale).toInt()
         }

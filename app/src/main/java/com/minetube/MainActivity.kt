@@ -16,7 +16,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,19 +39,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,11 +60,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -82,29 +93,43 @@ import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 
-private enum class Screen { HOME, SHARE, JOIN }
+/* ---------- design tokens ---------- */
 
-private val BrandBlue = Color(0xFF4C8DFF)
-private val Bg = Color(0xFF0E1420)
-private val CardBg = Color(0xFF161F30)
-private val Muted = Color(0xFF8C97A8)
+private val Ink1 = Color(0xFF0D1426)
+private val Ink2 = Color(0xFF070A12)
+private val CardBg = Color(0xFF131B2E)
+private val CardBorder = Color(0xFF263450)
+private val TextHi = Color(0xFFEAF0FB)
+private val TextMut = Color(0xFF8795AD)
+private val AccentA = Color(0xFF5B8CFF)
+private val AccentB = Color(0xFF8B5CF6)
+private val Danger = Color(0xFFE2556B)
+
+@OptIn(ExperimentalTextApi::class)
+private val Outfit = FontFamily(
+    Font(R.font.outfit, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.outfit, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.outfit, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.outfit, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(R.font.outfit, FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
+)
+private val accent = Brush.horizontalGradient(listOf(AccentA, AccentB))
+private val bgBrush = Brush.verticalGradient(listOf(Ink1, Ink2))
+
+private enum class Screen { HOME, SHARE, JOIN }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = minetubeColors()) {
-                Surface(Modifier.fillMaxSize(), color = Bg) { AppRoot() }
+            MaterialTheme(colorScheme = darkColorScheme(primary = AccentA, background = Ink2, surface = CardBg)) {
+                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Outfit, color = TextHi)) {
+                    Box(Modifier.fillMaxSize().background(bgBrush)) { AppRoot() }
+                }
             }
         }
     }
 }
-
-private fun minetubeColors() = darkColorScheme(
-    primary = BrandBlue, onPrimary = Color.White,
-    background = Bg, onBackground = Color(0xFFE6ECF5),
-    surface = CardBg, onSurface = Color(0xFFE6ECF5),
-)
 
 @Composable
 private fun AppRoot() {
@@ -121,21 +146,33 @@ private fun AppRoot() {
 @Composable
 private fun HomeScreen(onShare: () -> Unit, onJoin: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(1f))
-        Text("MineTube", fontSize = 46.sp, fontWeight = FontWeight.Black, color = BrandBlue)
-        Spacer(Modifier.height(6.dp))
-        Text("Watch together.", color = Muted, fontSize = 15.sp)
+        LogoMark()
+        Spacer(Modifier.height(22.dp))
+        Text("MineTube", fontSize = 40.sp, fontWeight = FontWeight.Black, color = TextHi)
+        Spacer(Modifier.height(8.dp))
+        Text("Watch anything together, in sync.", fontSize = 15.sp, color = TextMut)
         Spacer(Modifier.weight(1f))
-        PrimaryButton("Share my screen", onShare)
+        GradientButton("Share my screen", Icons.Filled.Share, onShare)
         Spacer(Modifier.height(14.dp))
-        SecondaryButton("Join a friend", onJoin)
-        Spacer(Modifier.height(16.dp))
-        Text("One shares  ·  one joins", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.weight(1.4f))
+        GhostButton("Join a friend", Icons.Filled.PlayArrow, onJoin)
+        Spacer(Modifier.height(20.dp))
+        Text("One shares  ·  one joins", fontSize = 12.sp, color = TextMut)
+        Spacer(Modifier.weight(1.3f))
     }
+}
+
+@Composable
+private fun LogoMark() {
+    Box(
+        Modifier.size(78.dp)
+            .shadow(22.dp, RoundedCornerShape(24.dp), spotColor = AccentB, ambientColor = AccentA)
+            .clip(RoundedCornerShape(24.dp)).background(accent),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(44.dp)) }
 }
 
 /* ----------------------------- SHARE ----------------------------- */
@@ -147,9 +184,7 @@ private fun ShareScreen(onBack: () -> Unit) {
     var answerInput by remember { mutableStateOf("") }
     var micMuted by remember { mutableStateOf(false) }
 
-    val leave = {
-        context.startService(ScreenShareService.stopIntent(context)); onBack()
-    }
+    val leave = { context.startService(ScreenShareService.stopIntent(context)); onBack() }
     BackHandler(onBack = leave)
     KeepScreenOn()
 
@@ -159,8 +194,7 @@ private fun ShareScreen(onBack: () -> Unit) {
         val data = result.data
         if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
             ContextCompat.startForegroundService(
-                context, ScreenShareService.startIntent(context, result.resultCode, data)
-            )
+                context, ScreenShareService.startIntent(context, result.resultCode, data))
         }
     }
     val permLauncher = rememberLauncherForActivityResult(
@@ -172,26 +206,24 @@ private fun ShareScreen(onBack: () -> Unit) {
         } else toast(context, "Mic permission needed to share movie sound")
     }
 
-    Scaffold("Share my screen") {
+    Page("Share my screen") {
         when (val s = state) {
             is ShareSession.State.Idle -> {
-                InfoText("Start, then send your friend the code. They tap Join and send one back.")
-                Spacer(Modifier.height(20.dp))
-                PrimaryButton("Start sharing") { permLauncher.launch(requiredSharePermissions()) }
+                Body("Start, then send your friend the code. They tap Join and send one back.")
+                Spacer(Modifier.height(22.dp))
+                GradientButton("Start sharing", Icons.Filled.Share) { permLauncher.launch(sharePerms()) }
             }
             is ShareSession.State.Starting -> Loading("Starting…")
             is ShareSession.State.WaitingForViewer -> {
-                StepLabel("1  ·  Send this code (they tap Join)")
-                Spacer(Modifier.height(10.dp))
-                CodeCard(s.offerCode)
-                Spacer(Modifier.height(24.dp))
-                StepLabel("2  ·  Paste their reply code")
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(answerInput, { answerInput = it },
-                    modifier = Modifier.fillMaxWidth(), maxLines = 4,
-                    label = { Text("Friend's reply code") })
+                Step("1", "Send this code — they tap Join")
                 Spacer(Modifier.height(12.dp))
-                PrimaryButton("Connect") {
+                CodeCard(s.offerCode)
+                Spacer(Modifier.height(26.dp))
+                Step("2", "Paste their reply code")
+                Spacer(Modifier.height(12.dp))
+                CodeField(answerInput, "Friend's reply code") { answerInput = it }
+                Spacer(Modifier.height(14.dp))
+                GradientButton("Connect", null) {
                     val d = SignalBlob.decode(answerInput)
                     when {
                         d == null -> toast(context, "Not a MineTube code. Paste your friend's full reply code.")
@@ -203,18 +235,19 @@ private fun ShareScreen(onBack: () -> Unit) {
             }
             is ShareSession.State.Connecting -> Loading("Connecting…")
             is ShareSession.State.Live -> {
-                StatusPill("🟢  Connected — open your movie now. Your friend sees it with sound.")
-                Spacer(Modifier.height(24.dp))
-                MicToggle(micMuted) { micMuted = !micMuted; ShareSession.micMuted = micMuted }
-                Caption(if (micMuted) "Your mic is muted — only the movie sound goes to your friend."
-                        else "Mic on — your friend hears you + the movie.")
-                Spacer(Modifier.height(24.dp))
-                DangerButton("Stop sharing", leave)
+                Pill("🟢  Connected — open your movie. Your friend sees it with sound.")
+                Spacer(Modifier.height(22.dp))
+                MicButton(micMuted) { micMuted = !micMuted; ShareSession.micMuted = micMuted }
+                Spacer(Modifier.height(6.dp))
+                Text(if (micMuted) "Mic muted — only the movie sound is sent." else "Mic on — friend hears you + the movie.",
+                    fontSize = 12.sp, color = TextMut)
+                Spacer(Modifier.height(22.dp))
+                SolidButton("Stop sharing", Danger, leave)
             }
             is ShareSession.State.Failed -> {
-                Text("Problem: ${s.reason}", color = Color(0xFFFF7A7A))
+                Text("Problem: ${s.reason}", color = Danger)
                 Spacer(Modifier.height(16.dp))
-                PrimaryButton("Try again") { ShareSession.setState(ShareSession.State.Idle) }
+                GradientButton("Try again", null) { ShareSession.setState(ShareSession.State.Idle) }
             }
         }
     }
@@ -253,21 +286,19 @@ private fun JoinScreen(onBack: () -> Unit) {
     }
 
     BackHandler(onBack = onBack)
-    Scaffold("Join a friend") {
-        InfoText(status)
-        Spacer(Modifier.height(12.dp))
+    Page("Join a friend") {
+        Body(status)
+        Spacer(Modifier.height(14.dp))
         if (answerCode == null) {
-            OutlinedTextField(offerInput, { offerInput = it },
-                modifier = Modifier.fillMaxWidth(), maxLines = 4,
-                label = { Text("Friend's code") })
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Connect") {
+            CodeField(offerInput, "Friend's code") { offerInput = it }
+            Spacer(Modifier.height(14.dp))
+            GradientButton("Connect", Icons.Filled.PlayArrow) {
                 val decoded = SignalBlob.decode(offerInput)
                 if (decoded == null) {
-                    toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@PrimaryButton
+                    toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@GradientButton
                 }
                 if (decoded.kind == SignalBlob.Kind.ANSWER) {
-                    toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@PrimaryButton
+                    toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@GradientButton
                 }
                 status = "Creating your reply code…"
                 RtcFactory.ensureInitialized(context)
@@ -296,10 +327,10 @@ private fun JoinScreen(onBack: () -> Unit) {
                 }
             }
         } else {
-            StepLabel("Send this reply code back to your friend")
-            Spacer(Modifier.height(8.dp))
+            Step("✓", "Send this reply code back to your friend")
+            Spacer(Modifier.height(12.dp))
             CodeCard(answerCode!!)
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(22.dp))
             Loading("Waiting for your friend to connect…")
         }
     }
@@ -335,7 +366,6 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
             }
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        // Let the viewer rotate to landscape so a landscape movie fills the screen.
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
         track.addSink(renderer)
         onDispose {
@@ -345,8 +375,7 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
             if (window != null) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 WindowCompat.setDecorFitsSystemWindows(window, true)
-                WindowInsetsControllerCompat(window, window.decorView)
-                    .show(WindowInsetsCompat.Type.systemBars())
+                WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -355,17 +384,15 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { renderer }, modifier = Modifier.fillMaxSize())
-        // Transparent tap-catcher.
         Box(Modifier.fillMaxSize().pointerInput(locked) {
             detectTapGestures(onTap = { if (locked) unlockHint = true else controls = !controls })
         })
         if (controls && !locked) {
             Row(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.align(Alignment.TopCenter).systemBarsPadding().fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilledTonalButton(onClick = onLeave) { Text("Leave") }
+                Pillet("Leave", onLeave)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (micTrack != null) {
                         RoundIcon(if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic) {
@@ -378,14 +405,12 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
             }
         }
         if (locked && unlockHint) {
-            FilledTonalButton(onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
-                Icon(Icons.Filled.Lock, null); Text("  Unlock")
-            }
+            Box(Modifier.align(Alignment.Center)) { Pillet("Unlock") { locked = false } }
         }
     }
 }
 
-/* ----------------------------- shared UI ----------------------------- */
+/* ----------------------------- premium building blocks ----------------------------- */
 
 @Composable
 private fun KeepScreenOn() {
@@ -398,103 +423,158 @@ private fun KeepScreenOn() {
 }
 
 @Composable
-private fun Scaffold(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE6ECF5))
-        Spacer(Modifier.height(20.dp))
+private fun Page(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(22.dp).verticalScroll(rememberScrollState())) {
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TextHi)
+        Spacer(Modifier.height(22.dp))
         content()
     }
 }
 
 @Composable
-private fun PrimaryButton(text: String, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp)) {
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+private fun GradientButton(text: String, icon: ImageVector?, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(58.dp)
+            .shadow(16.dp, RoundedCornerShape(18.dp), spotColor = AccentB, ambientColor = AccentA)
+            .clip(RoundedCornerShape(18.dp)).background(accent).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.size(10.dp)) }
+            Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
-private fun SecondaryButton(text: String, onClick: () -> Unit) {
-    OutlinedButton(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp)) {
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = BrandBlue)
+private fun GhostButton(text: String, icon: ImageVector?, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(18.dp))
+            .border(1.5.dp, CardBorder, RoundedCornerShape(18.dp))
+            .background(Color(0x14FFFFFF)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { Icon(icon, null, tint = AccentA, modifier = Modifier.size(20.dp)); Spacer(Modifier.size(10.dp)) }
+            Text(text, color = TextHi, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
-private fun DangerButton(text: String, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB33A3A))) {
-        Text(text, fontSize = 18.sp, color = Color.White)
+private fun SolidButton(text: String, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp))
+            .background(color.copy(alpha = 0.16f)).border(1.5.dp, color.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun MicButton(muted: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(18.dp))
+            .then(if (muted) Modifier.background(Color(0x14FFFFFF)).border(1.5.dp, CardBorder, RoundedCornerShape(18.dp))
+                  else Modifier.background(accent))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (muted) Icons.Filled.MicOff else Icons.Filled.Mic, null,
+                tint = if (muted) TextHi else Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.size(10.dp))
+            Text(if (muted) "Mic muted" else "Mic on", color = if (muted) TextHi else Color.White,
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
-private fun MicToggle(muted: Boolean, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (muted) Color(0xFF3A4252) else BrandBlue)) {
-        Icon(if (muted) Icons.Filled.MicOff else Icons.Filled.Mic, null)
-        Text(if (muted) "  Mic muted" else "  Mic on", fontSize = 18.sp)
-    }
+private fun RoundIcon(icon: ImageVector, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).clip(RoundedCornerShape(50)).background(Color(0x80000000)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable
-private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.background(Color(0x66000000), RoundedCornerShape(50))) {
-        Icon(icon, null, tint = Color.White)
-    }
+private fun Pillet(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC000000)).clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) { Text(text, color = Color.White, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
 private fun CodeCard(code: String) {
     val context = LocalContext.current
     Column {
-        Surface(color = CardBg, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Text(code, fontSize = 11.sp, modifier = Modifier.padding(14.dp),
-                color = Color(0xFFB7C2D4), maxLines = 3)
-        }
-        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg)
+                .border(1.dp, CardBorder, RoundedCornerShape(16.dp)).padding(16.dp),
+        ) { Text(code, fontSize = 11.sp, color = Color(0xFFAEBAD0), maxLines = 3) }
+        Spacer(Modifier.height(12.dp))
         Row {
-            OutlinedButton(onClick = { copyToClipboard(context, code); toast(context, "Copied") },
-                shape = RoundedCornerShape(12.dp)) { Text("Copy") }
+            GhostSmall("Copy") { copyToClipboard(context, code); toast(context, "Copied") }
             Spacer(Modifier.size(12.dp))
-            Button(onClick = { shareText(context, code) }, shape = RoundedCornerShape(12.dp)) {
-                Text("Send on WhatsApp")
-            }
+            Box(Modifier.weight(1f)) { GradientButton("Send on WhatsApp", null) { shareText(context, code) } }
         }
     }
 }
 
 @Composable
-private fun Loading(text: String) {
+private fun GhostSmall(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).border(1.5.dp, CardBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(horizontal = 22.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = TextHi, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun CodeField(value: String, label: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), maxLines = 4,
+        label = { Text(label) }, shape = RoundedCornerShape(16.dp),
+        textStyle = TextStyle(fontFamily = Outfit, color = TextHi),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AccentA, unfocusedBorderColor = CardBorder,
+            focusedLabelColor = AccentA, unfocusedLabelColor = TextMut,
+            cursorColor = AccentA,
+        ),
+    )
+}
+
+@Composable private fun Loading(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(22.dp))
-        Text("   $text", color = Color(0xFFE6ECF5))
+        CircularProgressIndicator(Modifier.size(20.dp), color = AccentA, strokeWidth = 2.dp)
+        Text("   $text", color = TextHi)
     }
 }
 
-@Composable private fun InfoText(text: String) =
-    Text(text, color = Color(0xFFCBD5E6), fontSize = 14.sp)
+@Composable private fun Body(text: String) = Text(text, color = Color(0xFFBFC9DA), fontSize = 14.sp)
 
-@Composable private fun Caption(text: String) {
-    Spacer(Modifier.height(4.dp))
-    Text(text, fontSize = 12.sp, color = Muted)
+@Composable private fun Step(num: String, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(accent), contentAlignment = Alignment.Center) {
+            Text(num, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.size(10.dp))
+        Text(text, color = TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
-@Composable private fun StepLabel(text: String) =
-    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
-
-@Composable private fun StatusPill(text: String) {
-    Surface(color = CardBg, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(14.dp), color = Color(0xFFE6ECF5), fontSize = 15.sp)
+@Composable private fun Pill(text: String) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg)
+        .border(1.dp, CardBorder, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        Text(text, color = TextHi, fontSize = 15.sp)
     }
 }
 
 /* ----------------------------- helpers ----------------------------- */
 
-@Composable
-private fun stringRes(id: Int): String = androidx.compose.ui.res.stringResource(id)
-
-private fun requiredSharePermissions(): Array<String> =
+private fun sharePerms(): Array<String> =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
     else arrayOf(Manifest.permission.RECORD_AUDIO)
@@ -506,8 +586,7 @@ private fun copyToClipboard(context: Context, text: String) {
 
 private fun shareText(context: Context, text: String) {
     context.startActivity(Intent.createChooser(
-        Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) },
-        "Send code"))
+        Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Send code"))
 }
 
 private fun toast(context: Context, msg: String) {

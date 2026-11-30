@@ -51,6 +51,9 @@ object RtcFactory {
 
         val adm = JavaAudioDeviceModule.builder(app)
             .setSampleRate(SAMPLE_RATE)
+            // Stereo in/out for full-fidelity movie audio.
+            .setUseStereoInput(true)
+            .setUseStereoOutput(true)
             // We capture system audio ourselves; echo cancel / noise suppress would mangle it.
             .setUseHardwareAcousticEchoCanceler(false)
             .setUseHardwareNoiseSuppressor(false)

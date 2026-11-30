@@ -34,9 +34,10 @@ class SystemAudioCapturer(
     private var captureThread: Thread? = null
 
     private val sampleRate = RtcFactory.SAMPLE_RATE   // 48000, matches the ADM
-    private val bytesPerSecond = sampleRate * 2        // mono, 16-bit
+    private val channels = 2                           // stereo, matches the ADM stereo input
+    private val bytesPerSecond = sampleRate * channels * 2  // 16-bit
 
-    // PCM ring buffer (16-bit mono), filled by the capture thread, drained by the audio callback.
+    // PCM ring buffer (16-bit stereo), filled by the capture thread, drained by the audio callback.
     private val lock = Any()
     private var ring = ByteArray(bytesPerSecond / 2)   // ~500ms capacity
     private var ringLen = 0
@@ -51,14 +52,15 @@ class SystemAudioCapturer(
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
             .build()
 
+        val channelMask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
         val audioFormat = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(sampleRate)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            .setChannelMask(channelMask)
             .build()
 
         val minBuf = AudioRecord.getMinBufferSize(
-            sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4096)
 
         val rec = AudioRecord.Builder()
@@ -85,7 +87,7 @@ class SystemAudioCapturer(
                 } else if (n < 0) break
             }
         }
-        Log.d(tag, "system audio capture started @${sampleRate}Hz mono")
+        Log.d(tag, "system audio capture started @${sampleRate}Hz ${if (channels == 2) "stereo" else "mono"}")
     }
 
     private fun appendToRing(data: ByteArray, len: Int) {
