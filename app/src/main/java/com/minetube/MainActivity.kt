@@ -5,11 +5,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -74,6 +76,7 @@ import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
 import com.minetube.share.ShareSession
 import kotlinx.coroutines.delay
+import org.webrtc.AudioTrack
 import org.webrtc.PeerConnection
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
@@ -98,24 +101,18 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun minetubeColors() = darkColorScheme(
-    primary = BrandBlue,
-    onPrimary = Color.White,
-    background = Bg,
-    onBackground = Color(0xFFE6ECF5),
-    surface = CardBg,
-    onSurface = Color(0xFFE6ECF5),
+    primary = BrandBlue, onPrimary = Color.White,
+    background = Bg, onBackground = Color(0xFFE6ECF5),
+    surface = CardBg, onSurface = Color(0xFFE6ECF5),
 )
 
 @Composable
 private fun AppRoot() {
     var screen by remember { mutableStateOf(Screen.HOME) }
     when (screen) {
-        Screen.HOME -> HomeScreen(
-            onShare = { screen = Screen.SHARE },
-            onJoin = { screen = Screen.JOIN },
-        )
-        Screen.SHARE -> ShareScreen(onBack = { screen = Screen.HOME })
-        Screen.JOIN -> JoinScreen(onBack = { screen = Screen.HOME })
+        Screen.HOME -> HomeScreen({ screen = Screen.SHARE }, { screen = Screen.JOIN })
+        Screen.SHARE -> ShareScreen { screen = Screen.HOME }
+        Screen.JOIN -> JoinScreen { screen = Screen.HOME }
     }
 }
 
@@ -133,20 +130,17 @@ private fun HomeScreen(onShare: () -> Unit, onJoin: () -> Unit) {
         Text("Watch together — full screen, with movie sound.",
             textAlign = TextAlign.Center, color = Color(0xFFE6ECF5))
         Spacer(Modifier.height(36.dp))
-
         Surface(color = CardBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Text("One phone taps  Share  ·  the other taps  Join",
                 Modifier.padding(14.dp), textAlign = TextAlign.Center,
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E6))
         }
         Spacer(Modifier.height(24.dp))
-
         PrimaryButton("Share my screen", onShare)
         Caption("I'll play the movie")
         Spacer(Modifier.height(18.dp))
         SecondaryButton("Join a friend", onJoin)
         Caption("I'll watch my friend's screen")
-
         Spacer(Modifier.height(32.dp))
         Text(stringRes(R.string.drm_notice), fontSize = 12.sp,
             textAlign = TextAlign.Center, color = Muted)
@@ -161,6 +155,12 @@ private fun ShareScreen(onBack: () -> Unit) {
     val state by ShareSession.state.collectAsState()
     var answerInput by remember { mutableStateOf("") }
     var micMuted by remember { mutableStateOf(false) }
+
+    val leave = {
+        context.startService(ScreenShareService.stopIntent(context)); onBack()
+    }
+    BackHandler(onBack = leave)
+    KeepScreenOn()
 
     val projectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -178,14 +178,10 @@ private fun ShareScreen(onBack: () -> Unit) {
         if (grants[Manifest.permission.RECORD_AUDIO] == true) {
             val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projectionLauncher.launch(mpm.createScreenCaptureIntent())
-        } else {
-            toast(context, "Mic permission needed to share movie sound")
-        }
+        } else toast(context, "Mic permission needed to share movie sound")
     }
 
-    Scaffold(title = "Share my screen", onBack = {
-        context.startService(ScreenShareService.stopIntent(context)); onBack()
-    }) {
+    Scaffold("Share my screen") {
         when (val s = state) {
             is ShareSession.State.Idle -> {
                 InfoText("Tap start, then send the code to your friend. They open MineTube, tap " +
@@ -196,17 +192,15 @@ private fun ShareScreen(onBack: () -> Unit) {
             is ShareSession.State.Starting -> Loading("Starting…")
             is ShareSession.State.WaitingForViewer -> {
                 StepLabel("Step 1 — send this to your friend")
-                InfoText("On their phone they tap “Join a friend” (not Share), then paste this code.")
+                InfoText("They tap “Join a friend” (not Share), then paste this code.")
                 Spacer(Modifier.height(10.dp))
                 CodeCard(s.offerCode)
                 Spacer(Modifier.height(24.dp))
                 StepLabel("Step 2 — paste their reply code")
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = answerInput, onValueChange = { answerInput = it },
+                OutlinedTextField(answerInput, { answerInput = it },
                     modifier = Modifier.fillMaxWidth(), maxLines = 4,
-                    label = { Text("Friend's reply code") },
-                )
+                    label = { Text("Friend's reply code") })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Connect") {
                     val d = SignalBlob.decode(answerInput)
@@ -220,15 +214,13 @@ private fun ShareScreen(onBack: () -> Unit) {
             }
             is ShareSession.State.Connecting -> Loading("Connecting…")
             is ShareSession.State.Live -> {
-                StatusPill("🟢  Connected — your friend sees your screen & hears the movie")
+                StatusPill("🟢  Connected — open your movie now. Your friend sees it with sound.")
                 Spacer(Modifier.height(24.dp))
                 MicToggle(micMuted) { micMuted = !micMuted; ShareSession.micMuted = micMuted }
-                Caption(if (micMuted) "Mic muted — movie sound still goes through."
-                        else "Mic on — friend hears you + the movie.")
+                Caption(if (micMuted) "Your mic is muted — only the movie sound goes to your friend."
+                        else "Mic on — your friend hears you + the movie.")
                 Spacer(Modifier.height(24.dp))
-                DangerButton("Stop sharing") {
-                    context.startService(ScreenShareService.stopIntent(context)); onBack()
-                }
+                DangerButton("Stop sharing", leave)
             }
             is ShareSession.State.Failed -> {
                 Text("Problem: ${s.reason}", color = Color(0xFFFF7A7A))
@@ -248,6 +240,7 @@ private fun JoinScreen(onBack: () -> Unit) {
     var answerCode by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Paste the code your friend sent you.") }
     var remoteTrack by remember { mutableStateOf<VideoTrack?>(null) }
+    var micTrack by remember { mutableStateOf<AudioTrack?>(null) }
     var connected by remember { mutableStateOf(false) }
     var manager by remember { mutableStateOf<WebRtcManager?>(null) }
     var hasMic by remember { mutableStateOf(false) }
@@ -261,26 +254,23 @@ private fun JoinScreen(onBack: () -> Unit) {
             PackageManager.PERMISSION_GRANTED
         if (!hasMic) permLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    DisposableEffect(Unit) {
-        onDispose { remoteTrack = null; manager?.close() }
-    }
+    DisposableEffect(Unit) { onDispose { remoteTrack = null; manager?.close() } }
 
-    // Go fullscreen ONLY when actually connected (not merely when a track object appears).
     val track = remoteTrack
     if (connected && track != null) {
-        FullscreenVideo(track = track, onLeave = { manager?.close(); manager = null; onBack() })
+        BackHandler { manager?.close(); manager = null; onBack() }
+        FullscreenVideo(track, micTrack) { manager?.close(); manager = null; onBack() }
         return
     }
 
-    Scaffold(title = "Join a friend", onBack = onBack) {
+    BackHandler(onBack = onBack)
+    Scaffold("Join a friend") {
         InfoText(status)
         Spacer(Modifier.height(12.dp))
         if (answerCode == null) {
-            OutlinedTextField(
-                value = offerInput, onValueChange = { offerInput = it },
+            OutlinedTextField(offerInput, { offerInput = it },
                 modifier = Modifier.fillMaxWidth(), maxLines = 4,
-                label = { Text("Friend's code") },
-            )
+                label = { Text("Friend's code") })
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Connect") {
                 val decoded = SignalBlob.decode(offerInput)
@@ -297,7 +287,7 @@ private fun JoinScreen(onBack: () -> Unit) {
                     onRemoteVideoTrack = { remoteTrack = it },
                     onConnectionState = { st ->
                         when (st) {
-                            PeerConnection.PeerConnectionState.CONNECTED -> { connected = true }
+                            PeerConnection.PeerConnectionState.CONNECTED -> connected = true
                             PeerConnection.PeerConnectionState.FAILED ->
                                 status = "Connection failed. Ask for a fresh code and try again."
                             else -> Unit
@@ -306,8 +296,9 @@ private fun JoinScreen(onBack: () -> Unit) {
                 )
                 m.create()
                 if (hasMic) {
-                    val audioSource = RtcFactory.factory.createAudioSource(MediaConstraintsHolder.empty())
-                    m.addTrack(RtcFactory.factory.createAudioTrack("voice", audioSource))
+                    val src = RtcFactory.factory.createAudioSource(MediaConstraintsHolder.empty())
+                    val t = RtcFactory.factory.createAudioTrack("voice", src)
+                    m.addTrack(t); micTrack = t
                 }
                 manager = m
                 m.acceptOfferAndAnswer(decoded.sdp) { answerSdp ->
@@ -328,7 +319,7 @@ private fun JoinScreen(onBack: () -> Unit) {
 /* ----------------------------- FULLSCREEN (VLC-style) ----------------------------- */
 
 @Composable
-private fun FullscreenVideo(track: VideoTrack, onLeave: () -> Unit) {
+private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: () -> Unit) {
     val context = LocalContext.current
     val renderer = remember {
         SurfaceViewRenderer(context).apply {
@@ -340,21 +331,30 @@ private fun FullscreenVideo(track: VideoTrack, onLeave: () -> Unit) {
     var controls by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
     var unlockHint by remember { mutableStateOf(false) }
+    var micMuted by remember { mutableStateOf(false) }
+
+    BackHandler(onBack = onLeave)
 
     DisposableEffect(Unit) {
-        val window = (context as? ComponentActivity)?.window
+        val activity = context as? ComponentActivity
+        val window = activity?.window
         if (window != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             WindowInsetsControllerCompat(window, window.decorView).apply {
                 hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+        // Let the viewer rotate to landscape so a landscape movie fills the screen.
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
         track.addSink(renderer)
         onDispose {
             track.removeSink(renderer)
             renderer.release()
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             if (window != null) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 WindowCompat.setDecorFitsSystemWindows(window, true)
                 WindowInsetsControllerCompat(window, window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
@@ -366,40 +366,30 @@ private fun FullscreenVideo(track: VideoTrack, onLeave: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { renderer }, modifier = Modifier.fillMaxSize())
-
-        // Transparent tap-catcher on top of the video.
-        Box(
-            Modifier.fillMaxSize().pointerInput(locked) {
-                detectTapGestures(onTap = {
-                    if (locked) unlockHint = true else controls = !controls
-                })
-            }
-        )
-
-        // Controls (hidden by default; shown on tap when not locked).
+        // Transparent tap-catcher.
+        Box(Modifier.fillMaxSize().pointerInput(locked) {
+            detectTapGestures(onTap = { if (locked) unlockHint = true else controls = !controls })
+        })
         if (controls && !locked) {
             Row(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(18.dp),
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilledTonalButton(onClick = onLeave) { Text("Leave") }
-                IconButton(
-                    onClick = { locked = true; controls = false },
-                    modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(50))
-                ) { Icon(Icons.Filled.Lock, "Lock", tint = Color.White) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (micTrack != null) {
+                        RoundIcon(if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic) {
+                            micMuted = !micMuted; micTrack.setEnabled(!micMuted)
+                        }
+                        Spacer(Modifier.size(10.dp))
+                    }
+                    RoundIcon(Icons.Filled.Lock) { locked = true; controls = false }
+                }
             }
-            Text("Locked = tap does nothing. Tap lock icon to lock.",
-                modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp),
-                color = Color(0xB0FFFFFF), fontSize = 11.sp)
         }
-
-        // When locked, a tap shows only a small unlock chip briefly.
         if (locked && unlockHint) {
-            FilledTonalButton(
-                onClick = { locked = false },
-                modifier = Modifier.align(Alignment.Center)
-            ) {
+            FilledTonalButton(onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
                 Icon(Icons.Filled.Lock, null); Text("  Unlock")
             }
         }
@@ -409,15 +399,19 @@ private fun FullscreenVideo(track: VideoTrack, onLeave: () -> Unit) {
 /* ----------------------------- shared UI ----------------------------- */
 
 @Composable
-private fun Scaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+private fun KeepScreenOn() {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val window = (context as? ComponentActivity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+}
+
+@Composable
+private fun Scaffold(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color(0xFFE6ECF5))
-            }
-            Spacer(Modifier.size(6.dp))
-            Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE6ECF5))
-        }
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE6ECF5))
         Spacer(Modifier.height(20.dp))
         content()
     }
@@ -425,24 +419,21 @@ private fun Scaffold(title: String, onBack: () -> Unit, content: @Composable () 
 
 @Composable
 private fun PrimaryButton(text: String, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(14.dp)) {
+    Button(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp)) {
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun SecondaryButton(text: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(14.dp)) {
+    OutlinedButton(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp)) {
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = BrandBlue)
     }
 }
 
 @Composable
 private fun DangerButton(text: String, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(14.dp),
+    Button(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB33A3A))) {
         Text(text, fontSize = 18.sp, color = Color.White)
     }
@@ -450,12 +441,17 @@ private fun DangerButton(text: String, onClick: () -> Unit) {
 
 @Composable
 private fun MicToggle(muted: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (muted) Color(0xFF3A4252) else BrandBlue)) {
+    Button(onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (muted) Color(0xFF3A4252) else BrandBlue)) {
         Icon(if (muted) Icons.Filled.MicOff else Icons.Filled.Mic, null)
         Text(if (muted) "  Mic muted" else "  Mic on", fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.background(Color(0x66000000), RoundedCornerShape(50))) {
+        Icon(icon, null, tint = Color.White)
     }
 }
 

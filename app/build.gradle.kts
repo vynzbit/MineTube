@@ -68,8 +68,11 @@ dependencies {
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // WebRTC (maintained libwebrtc fork by GetStream)
-    implementation("io.getstream:stream-webrtc-android:1.3.8")
+    // WebRTC (GetStream libwebrtc fork). PINNED to 1.2.1: this is the newest release whose
+    // JavaAudioDeviceModule actually INVOKES AudioRecordDataCallback.onAudioDataRecorded (verified
+    // in bytecode). 1.3.x ships the API but never calls it, so system-audio injection is a no-op
+    // there. Do not bump without re-verifying the callback is still wired.
+    implementation("io.getstream:stream-webrtc-android:1.2.1")
 
     // Unit tests
     testImplementation("junit:junit:4.13.2")
