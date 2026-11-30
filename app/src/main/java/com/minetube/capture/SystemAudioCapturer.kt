@@ -73,9 +73,16 @@ class SystemAudioCapturer(
 
         captureThread = thread(name = "SystemAudioCapture", isDaemon = true) {
             val buf = ByteArray(minBuf)
+            var reads = 0L
             while (running) {
                 val n = try { rec.read(buf, 0, buf.size) } catch (t: Throwable) { -1 }
-                if (n > 0) appendToRing(buf, n) else if (n < 0) break
+                if (n > 0) {
+                    appendToRing(buf, n)
+                    reads++
+                    if (reads % 20L == 0L) {
+                        Log.d(tag, "CAPTURE rms=${rms16(buf, n)} bytes=$n  (play a video now; rms>0 = movie sound IS being captured)")
+                    }
+                } else if (n < 0) break
             }
         }
         Log.d(tag, "system audio capture started @${sampleRate}Hz mono")
@@ -118,6 +125,7 @@ class SystemAudioCapturer(
         val bytes = buffer.remaining()
         val sys = ByteArray(bytes)
         val got = drainFromRing(sys, bytes)
+        logDiag(channelCount, sampleRate, sys, got, bytes)
 
         if (micMuted) {
             // Replace mic with system audio (pad with silence on underrun).
@@ -156,5 +164,29 @@ class SystemAudioCapturer(
     private fun sample16(low: Byte, high: Byte): Int {
         // Combine two little-endian bytes into a signed 16-bit sample.
         return (((high.toInt() shl 8) or (low.toInt() and 0xff)).toShort()).toInt()
+    }
+
+    // --- diagnostics (visible via `adb logcat -s MineTube/SysAudio`) ---
+    private var cbCount = 0L
+    private var firstCallbackLogged = false
+
+    private fun logDiag(channelCount: Int, sampleRate: Int, sys: ByteArray, got: Int, bytes: Int) {
+        cbCount++
+        if (!firstCallbackLogged) {
+            firstCallbackLogged = true
+            Log.d(tag, "CALLBACK LIVE ✓ onMicData firing (ch=$channelCount rate=$sampleRate bufBytes=$bytes)")
+        }
+        if (cbCount % 100L == 0L) { // ~once per second (10ms buffers)
+            Log.d(tag, "sysAudio rms=${rms16(sys, got)} got=$got/$bytes micMuted=$micMuted  (rms>0 = movie sound IS being captured)")
+        }
+    }
+
+    private fun rms16(b: ByteArray, len: Int): Int {
+        if (len < 2) return 0
+        var sum = 0.0
+        var n = 0
+        var i = 0
+        while (i + 1 < len) { val s = sample16(b[i], b[i + 1]).toDouble(); sum += s * s; n++; i += 2 }
+        return if (n == 0) 0 else Math.sqrt(sum / n).toInt()
     }
 }

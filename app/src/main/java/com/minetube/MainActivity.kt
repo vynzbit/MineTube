@@ -121,29 +121,20 @@ private fun AppRoot() {
 @Composable
 private fun HomeScreen(onShare: () -> Unit, onJoin: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        Text("MineTube", fontSize = 42.sp, fontWeight = FontWeight.Black, color = BrandBlue)
-        Spacer(Modifier.height(8.dp))
-        Text("Watch together — full screen, with movie sound.",
-            textAlign = TextAlign.Center, color = Color(0xFFE6ECF5))
-        Spacer(Modifier.height(36.dp))
-        Surface(color = CardBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("One phone taps  Share  ·  the other taps  Join",
-                Modifier.padding(14.dp), textAlign = TextAlign.Center,
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E6))
-        }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.weight(1f))
+        Text("MineTube", fontSize = 46.sp, fontWeight = FontWeight.Black, color = BrandBlue)
+        Spacer(Modifier.height(6.dp))
+        Text("Watch together.", color = Muted, fontSize = 15.sp)
+        Spacer(Modifier.weight(1f))
         PrimaryButton("Share my screen", onShare)
-        Caption("I'll play the movie")
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         SecondaryButton("Join a friend", onJoin)
-        Caption("I'll watch my friend's screen")
-        Spacer(Modifier.height(32.dp))
-        Text(stringRes(R.string.drm_notice), fontSize = 12.sp,
-            textAlign = TextAlign.Center, color = Muted)
+        Spacer(Modifier.height(16.dp))
+        Text("One shares  ·  one joins", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.weight(1.4f))
     }
 }
 
@@ -184,19 +175,17 @@ private fun ShareScreen(onBack: () -> Unit) {
     Scaffold("Share my screen") {
         when (val s = state) {
             is ShareSession.State.Idle -> {
-                InfoText("Tap start, then send the code to your friend. They open MineTube, tap " +
-                    "“Join a friend”, and send a code back — paste it here and you're watching together.")
+                InfoText("Start, then send your friend the code. They tap Join and send one back.")
                 Spacer(Modifier.height(20.dp))
                 PrimaryButton("Start sharing") { permLauncher.launch(requiredSharePermissions()) }
             }
             is ShareSession.State.Starting -> Loading("Starting…")
             is ShareSession.State.WaitingForViewer -> {
-                StepLabel("Step 1 — send this to your friend")
-                InfoText("They tap “Join a friend” (not Share), then paste this code.")
+                StepLabel("1  ·  Send this code (they tap Join)")
                 Spacer(Modifier.height(10.dp))
                 CodeCard(s.offerCode)
                 Spacer(Modifier.height(24.dp))
-                StepLabel("Step 2 — paste their reply code")
+                StepLabel("2  ·  Paste their reply code")
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(answerInput, { answerInput = it },
                     modifier = Modifier.fillMaxWidth(), maxLines = 4,
