@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -207,6 +208,11 @@ private fun ShareScreen(onBack: () -> Unit) {
         } else toast(context, "Mic permission needed to share movie sound")
     }
 
+    val transient = state
+    if (transient is ShareSession.State.Starting || transient is ShareSession.State.Connecting) {
+        CenterLoading(if (transient is ShareSession.State.Starting) "Starting…" else "Connecting…")
+        return
+    }
     Page("Share my screen") {
         when (val s = state) {
             is ShareSession.State.Idle -> {
@@ -214,7 +220,6 @@ private fun ShareScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(22.dp))
                 GradientButton("Start sharing", Icons.Filled.Share) { permLauncher.launch(sharePerms()) }
             }
-            is ShareSession.State.Starting -> Loading("Starting…")
             is ShareSession.State.WaitingForViewer -> {
                 Step("1", "Send this code — they tap Join")
                 Spacer(Modifier.height(12.dp))
@@ -234,9 +239,8 @@ private fun ShareScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            is ShareSession.State.Connecting -> Loading("Connecting…")
             is ShareSession.State.Live -> {
-                Pill("🟢  Connected — open your movie. Your friend sees it with sound.")
+                Pill("Connected — open your movie. Your friend will see it with sound.")
                 Spacer(Modifier.height(22.dp))
                 MicButton(micMuted) { micMuted = !micMuted; ShareSession.micMuted = micMuted }
                 Spacer(Modifier.height(6.dp))
@@ -250,6 +254,7 @@ private fun ShareScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 GradientButton("Try again", null) { ShareSession.setState(ShareSession.State.Idle) }
             }
+            else -> {}
         }
     }
 }
@@ -324,11 +329,19 @@ private fun JoinScreen(onBack: () -> Unit) {
                 manager = m
                 m.acceptOfferAndAnswer(decoded.sdp) { answerSdp ->
                     answerCode = SignalBlob.encode(SignalBlob.Kind.ANSWER, answerSdp)
-                    status = "Almost there 👇"
+                    status = "Reply code ready — send it to your friend below."
                 }
             }
         } else {
-            Step("✓", "Send this reply code back to your friend")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(accent),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.size(10.dp))
+                Text("Send this reply code back to your friend",
+                    color = TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.height(12.dp))
             CodeCard(answerCode!!)
             Spacer(Modifier.height(22.dp))
@@ -553,6 +566,19 @@ private fun CodeField(value: String, label: String, onChange: (String) -> Unit) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), color = AccentA, strokeWidth = 2.dp)
         Text("   $text", color = TextHi)
+    }
+}
+
+/** Full-screen, vertically + horizontally centered loader for transient states. */
+@Composable private fun CenterLoading(text: String) {
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(Modifier.size(44.dp), color = AccentA, strokeWidth = 3.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(text, color = TextHi, fontSize = 16.sp)
     }
 }
 
