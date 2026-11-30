@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+app/build/
+build/
+# Firebase (optional, if ever added)
+google-services.json
+# Keystores / signing secrets — never commit
+*.jks
+*.keystore
+keystore.properties

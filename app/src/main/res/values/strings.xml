@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MineTube</string>
+
+    <!-- Notification -->
+    <string name="sharing_notification_channel">Screen sharing</string>
+    <string name="sharing_notification_title">MineTube is sharing your screen</string>
+    <string name="sharing_notification_text">Movie sound is being shared. Tap to open.</string>
+
+    <!-- Home -->
+    <string name="home_tagline">Watch together — full screen, with movie sound.</string>
+    <string name="share_my_screen">Share my screen</string>
+    <string name="join_a_friend">Join a friend</string>
+
+    <!-- DRM notice -->
+    <string name="drm_notice">Note: Netflix / Hotstar / Prime show a black screen for everyone (their copy-protection). Use your own video files, YouTube, or a browser.</string>
+</resources>
