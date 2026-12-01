@@ -38,6 +38,7 @@ object ViewSession {
 
     @Volatile internal var manager: WebRtcManager? = null
     @Volatile internal var micTrack: AudioTrack? = null
+    @Volatile internal var roomCode: String? = null
 
     internal fun setState(s: State) { _state.value = s }
     internal fun setRemoteVideo(track: VideoTrack?) { _remoteVideo.value = track }
@@ -47,6 +48,7 @@ object ViewSession {
     internal fun clear() {
         manager = null
         micTrack = null
+        roomCode = null
         micMuted = false
         _remoteVideo.value = null
         _state.value = State.Idle

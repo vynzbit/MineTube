@@ -19,6 +19,7 @@ import com.minetube.rtc.MediaConstraintsHolder
 import com.minetube.rtc.RtcFactory
 import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
+import com.minetube.signaling.FirebaseSignaling
 import org.webrtc.PeerConnection
 
 /**
@@ -37,10 +38,11 @@ class ViewerService : Service() {
             ACTION_STOP -> { stopEverything(); return START_NOT_STICKY }
             ACTION_START -> {
                 val offerSdp = intent.getStringExtra(EXTRA_OFFER_SDP)
-                if (offerSdp == null) { stopEverything(); return START_NOT_STICKY }
+                val roomCode = intent.getStringExtra(EXTRA_ROOM_CODE)
+                if (offerSdp == null && roomCode == null) { stopEverything(); return START_NOT_STICKY }
                 startForegroundNotification()
                 try {
-                    startViewing(offerSdp)
+                    startViewing(offerSdp, roomCode)
                 } catch (t: Throwable) {
                     Log.e(tag, "startViewing failed", t)
                     ViewSession.setState(ViewSession.State.Failed(t.message ?: "Could not connect"))
@@ -51,7 +53,7 @@ class ViewerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startViewing(offerSdp: String) {
+    private fun startViewing(offerSdp: String?, roomCode: String?) {
         ViewSession.setState(ViewSession.State.Connecting)
         RtcFactory.ensureInitialized(this)
         RtcFactory.audioInjector = null // viewer sends plain mic, no system-audio injection
@@ -73,9 +75,23 @@ class ViewerService : Service() {
         }
         ViewSession.manager = manager
 
-        manager.acceptOfferAndAnswer(offerSdp) { answerSdp ->
-            val code = SignalBlob.encode(SignalBlob.Kind.ANSWER, answerSdp)
-            ViewSession.setState(ViewSession.State.ReplyReady(code))
+        if (roomCode != null && FirebaseSignaling.ensureInit(this)) {
+            // Firebase: fetch the offer by code and answer automatically (no reply code to show).
+            ViewSession.roomCode = roomCode
+            FirebaseSignaling.awaitOfferAndPublishAnswer(
+                roomCode,
+                buildAnswer = { offer, publish ->
+                    manager.acceptOfferAndAnswer(offer) { answerSdp -> publish(answerSdp) }
+                },
+                onError = { err -> ViewSession.setState(ViewSession.State.Failed(err)) },
+            )
+        } else if (offerSdp != null) {
+            // Manual: produce a reply code for the user to copy/paste back.
+            manager.acceptOfferAndAnswer(offerSdp) { answerSdp ->
+                ViewSession.setState(ViewSession.State.ReplyReady(SignalBlob.encode(SignalBlob.Kind.ANSWER, answerSdp)))
+            }
+        } else {
+            throw IllegalStateException("No offer or room code")
         }
     }
 
@@ -92,6 +108,7 @@ class ViewerService : Service() {
     }
 
     private fun stopEverything() {
+        try { FirebaseSignaling.close(ViewSession.roomCode, removeRoom = false) } catch (_: Throwable) {}
         try { ViewSession.manager?.close() } catch (_: Throwable) {}
         ViewSession.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -140,12 +157,19 @@ class ViewerService : Service() {
         const val ACTION_START = "com.minetube.VIEW_START"
         const val ACTION_STOP = "com.minetube.VIEW_STOP"
         const val EXTRA_OFFER_SDP = "offer_sdp"
+        const val EXTRA_ROOM_CODE = "room_code"
         private const val CHANNEL_ID = "minetube_watch"
         private const val NOTIFICATION_ID = 43
 
+        /** Manual (copy/paste) path: start from a pasted offer blob. */
         fun startIntent(context: Context, offerSdp: String): Intent =
             Intent(context, ViewerService::class.java).setAction(ACTION_START)
                 .putExtra(EXTRA_OFFER_SDP, offerSdp)
+
+        /** Firebase path: start from a short room code. */
+        fun startIntentCode(context: Context, roomCode: String): Intent =
+            Intent(context, ViewerService::class.java).setAction(ACTION_START)
+                .putExtra(EXTRA_ROOM_CODE, roomCode)
 
         fun stopIntent(context: Context): Intent =
             Intent(context, ViewerService::class.java).setAction(ACTION_STOP)

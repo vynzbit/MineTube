@@ -90,6 +90,7 @@ import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
 import com.minetube.bg.BackgroundSetup
 import com.minetube.share.ShareSession
+import com.minetube.signaling.SignalingConfig
 import com.minetube.viewer.ViewSession
 import com.minetube.viewer.ViewerService
 import kotlinx.coroutines.delay
@@ -276,21 +277,40 @@ private fun ShareScreen(onBack: () -> Unit) {
                 GradientButton("Start sharing", Icons.Filled.Share) { permLauncher.launch(sharePerms()) }
             }
             is ShareSession.State.WaitingForViewer -> {
-                Step("1", "Send this code — they tap Join")
-                Spacer(Modifier.height(12.dp))
-                CodeCard(s.offerCode)
-                Spacer(Modifier.height(26.dp))
-                Step("2", "Paste their reply code")
-                Spacer(Modifier.height(12.dp))
-                CodeField(answerInput, "Friend's reply code") { answerInput = it }
-                Spacer(Modifier.height(14.dp))
-                GradientButton("Connect", null) {
-                    val d = SignalBlob.decode(answerInput)
-                    when {
-                        d == null -> toast(context, "Not a MineTube code. Paste your friend's full reply code.")
-                        d.kind == SignalBlob.Kind.OFFER ->
-                            toast(context, "That's a Share code — your friend must tap 'Join a friend' and send you THEIR reply.")
-                        else -> ShareSession.submitAnswer(d.sdp)
+                if (SignalingConfig.isConfigured()) {
+                    Text("Share this code with your friend", color = TextHi,
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(16.dp))
+                    BigCode(s.offerCode)
+                    Spacer(Modifier.height(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GhostSmall("Copy") { copyToClipboard(context, s.offerCode); toast(context, "Copied") }
+                        Spacer(Modifier.size(12.dp))
+                        Box(Modifier.weight(1f)) {
+                            GradientButton("Send on WhatsApp", null, 52.dp) {
+                                shareText(context, "Watch with me on MineTube — tap \"Join a friend\" and enter code: ${s.offerCode}")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(26.dp))
+                    Loading("Waiting for your friend to join…")
+                } else {
+                    Step("1", "Send this code — they tap Join")
+                    Spacer(Modifier.height(12.dp))
+                    CodeCard(s.offerCode)
+                    Spacer(Modifier.height(26.dp))
+                    Step("2", "Paste their reply code")
+                    Spacer(Modifier.height(12.dp))
+                    CodeField(answerInput, "Friend's reply code") { answerInput = it }
+                    Spacer(Modifier.height(14.dp))
+                    GradientButton("Connect", null) {
+                        val d = SignalBlob.decode(answerInput)
+                        when {
+                            d == null -> toast(context, "Not a MineTube code. Paste your friend's full reply code.")
+                            d.kind == SignalBlob.Kind.OFFER ->
+                                toast(context, "That's a Share code — your friend must tap 'Join a friend' and send you THEIR reply.")
+                            else -> ShareSession.submitAnswer(d.sdp)
+                        }
                     }
                 }
             }
@@ -376,19 +396,32 @@ private fun JoinScreen(onBack: () -> Unit) {
         is ViewSession.State.Idle -> {
             BackHandler(onBack = onBack)
             Page("Join a friend") {
-                Body("Paste the code your friend sent you.")
-                Spacer(Modifier.height(14.dp))
-                CodeField(offerInput, "Friend's code") { offerInput = it }
-                Spacer(Modifier.height(14.dp))
-                GradientButton("Connect", Icons.Filled.PlayArrow) {
-                    val decoded = SignalBlob.decode(offerInput)
-                    if (decoded == null) {
-                        toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@GradientButton
+                if (SignalingConfig.isConfigured()) {
+                    Body("Enter the code your friend shared.")
+                    Spacer(Modifier.height(14.dp))
+                    CodeField(offerInput, "6-digit code") { input ->
+                        offerInput = input.filter { it.isDigit() }.take(6)
                     }
-                    if (decoded.kind == SignalBlob.Kind.ANSWER) {
-                        toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@GradientButton
+                    Spacer(Modifier.height(14.dp))
+                    GradientButton("Connect", Icons.Filled.PlayArrow) {
+                        if (offerInput.length != 6) { toast(context, "Enter the 6-digit code"); return@GradientButton }
+                        ContextCompat.startForegroundService(context, ViewerService.startIntentCode(context, offerInput))
                     }
-                    ContextCompat.startForegroundService(context, ViewerService.startIntent(context, decoded.sdp))
+                } else {
+                    Body("Paste the code your friend sent you.")
+                    Spacer(Modifier.height(14.dp))
+                    CodeField(offerInput, "Friend's code") { offerInput = it }
+                    Spacer(Modifier.height(14.dp))
+                    GradientButton("Connect", Icons.Filled.PlayArrow) {
+                        val decoded = SignalBlob.decode(offerInput)
+                        if (decoded == null) {
+                            toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@GradientButton
+                        }
+                        if (decoded.kind == SignalBlob.Kind.ANSWER) {
+                            toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@GradientButton
+                        }
+                        ContextCompat.startForegroundService(context, ViewerService.startIntent(context, decoded.sdp))
+                    }
                 }
             }
         }
@@ -607,6 +640,17 @@ private fun CodeField(value: String, label: String, onChange: (String) -> Unit) 
             cursorColor = AccentA,
         ),
     )
+}
+
+@Composable private fun BigCode(code: String) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg)
+            .border(1.dp, CardBorder, RoundedCornerShape(16.dp)).padding(vertical = 22.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(code, fontSize = 40.sp, fontWeight = FontWeight.Black, color = TextHi,
+            letterSpacing = 8.sp)
+    }
 }
 
 @Composable private fun Loading(text: String) {

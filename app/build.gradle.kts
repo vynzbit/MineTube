@@ -68,6 +68,12 @@ dependencies {
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    // Firebase Realtime Database — signaling backend (short room code + saved-friend reconnect).
+    // Initialised programmatically from SignalingConfig (no google-services plugin), so the app
+    // still builds with no config; the Firebase path just stays disabled until it's filled in.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-database-ktx")
+
     // WebRTC (GetStream libwebrtc fork). PINNED to 1.2.1: this is the newest release whose
     // JavaAudioDeviceModule actually INVOKES AudioRecordDataCallback.onAudioDataRecorded (verified
     // in bytecode). 1.3.x ships the API but never calls it, so system-audio injection is a no-op

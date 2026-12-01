@@ -33,6 +33,7 @@ object ShareSession {
 
     @Volatile internal var manager: WebRtcManager? = null
     @Volatile internal var capturer: SystemAudioCapturer? = null
+    @Volatile internal var roomCode: String? = null
 
     fun setState(s: State) { _state.value = s }
 
@@ -45,6 +46,7 @@ object ShareSession {
     fun clear() {
         manager = null
         capturer = null
+        roomCode = null
         micMuted = false
         _state.value = State.Idle
     }

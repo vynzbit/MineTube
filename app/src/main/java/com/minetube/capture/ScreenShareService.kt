@@ -20,6 +20,8 @@ import com.minetube.rtc.MediaConstraintsHolder
 import com.minetube.rtc.RtcFactory
 import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
+import com.minetube.signaling.FirebaseSignaling
+import com.minetube.signaling.RoomCode
 import com.minetube.share.ShareSession
 import org.webrtc.MediaConstraints
 import org.webrtc.PeerConnection
@@ -114,8 +116,21 @@ class ScreenShareService : Service() {
             // (which otherwise drags audio late to stay in sync).
             manager.setMaxVideoBitrate(5_000_000)
             manager.setAudioQuality(maxBps = 160_000, minBps = 128_000)
-            val code = SignalBlob.encode(SignalBlob.Kind.OFFER, offerSdp)
-            ShareSession.setState(ShareSession.State.WaitingForViewer(code))
+            if (FirebaseSignaling.ensureInit(this)) {
+                // Short room code via Firebase — no big blob to copy/paste.
+                val code = RoomCode.generate()
+                ShareSession.roomCode = code
+                FirebaseSignaling.publishOfferAndAwaitAnswer(
+                    code, offerSdp,
+                    onAnswer = { answer -> manager.acceptAnswer(answer) },
+                    onError = { err -> ShareSession.setState(ShareSession.State.Failed(err)) },
+                )
+                ShareSession.setState(ShareSession.State.WaitingForViewer(code))
+            } else {
+                // Fallback: manual copy/paste blob.
+                val blob = SignalBlob.encode(SignalBlob.Kind.OFFER, offerSdp)
+                ShareSession.setState(ShareSession.State.WaitingForViewer(blob))
+            }
         }
     }
 
@@ -138,6 +153,7 @@ class ScreenShareService : Service() {
         try { capturer?.stopCapture() } catch (_: Throwable) {}
         try { capturer?.dispose() } catch (_: Throwable) {}
         try { surfaceHelper?.dispose() } catch (_: Throwable) {}
+        try { FirebaseSignaling.close(ShareSession.roomCode, removeRoom = true) } catch (_: Throwable) {}
         try { ShareSession.manager?.close() } catch (_: Throwable) {}
         sysAudio = null
         capturer = null
