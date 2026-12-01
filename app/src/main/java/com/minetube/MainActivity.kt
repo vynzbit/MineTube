@@ -68,11 +68,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -107,13 +105,12 @@ private val AccentA = Color(0xFF5B8CFF)
 private val AccentB = Color(0xFF8B5CF6)
 private val Danger = Color(0xFFE2556B)
 
-@OptIn(ExperimentalTextApi::class)
-private val Outfit = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.outfit, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.outfit, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.outfit, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-    Font(R.font.outfit, FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
+private val AppFont = FontFamily(
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold),
+    Font(R.font.poppins_black, FontWeight.Black),
 )
 private val accent = Brush.horizontalGradient(listOf(AccentA, AccentB))
 private val bgBrush = Brush.verticalGradient(listOf(Ink1, Ink2))
@@ -125,7 +122,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = AccentA, background = Ink2, surface = CardBg)) {
-                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Outfit, color = TextHi)) {
+                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = AppFont, color = TextHi)) {
                     Box(Modifier.fillMaxSize().background(bgBrush)) { AppRoot() }
                 }
             }
@@ -162,7 +159,7 @@ private fun HomeScreen(onShare: () -> Unit, onJoin: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         GhostButton("Join a friend", Icons.Filled.PlayArrow, onJoin)
         Spacer(Modifier.height(20.dp))
-        Text("One shares  ·  one joins", fontSize = 12.sp, color = TextMut)
+        Text("One shares, the other joins", fontSize = 12.sp, color = TextMut)
         Spacer(Modifier.weight(1.3f))
     }
 }
@@ -553,7 +550,7 @@ private fun CodeField(value: String, label: String, onChange: (String) -> Unit) 
     OutlinedTextField(
         value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), maxLines = 4,
         label = { Text(label) }, shape = RoundedCornerShape(16.dp),
-        textStyle = TextStyle(fontFamily = Outfit, color = TextHi),
+        textStyle = TextStyle(fontFamily = AppFont, color = TextHi),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = AccentA, unfocusedBorderColor = CardBorder,
             focusedLabelColor = AccentA, unfocusedLabelColor = TextMut,
