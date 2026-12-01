@@ -86,6 +86,8 @@ import com.minetube.rtc.RtcFactory
 import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
 import com.minetube.share.ShareSession
+import com.minetube.viewer.ViewSession
+import com.minetube.viewer.ViewerService
 import kotlinx.coroutines.delay
 import org.webrtc.AudioTrack
 import org.webrtc.PeerConnection
@@ -133,10 +135,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot() {
     var screen by remember { mutableStateOf(Screen.HOME) }
-    when (screen) {
-        Screen.HOME -> HomeScreen({ screen = Screen.SHARE }, { screen = Screen.JOIN })
-        Screen.SHARE -> ShareScreen { screen = Screen.HOME }
-        Screen.JOIN -> JoinScreen { screen = Screen.HOME }
+    // An active service-backed session takes over the UI, so returning from the background (e.g.
+    // tapping the notification) resumes the live session instead of showing Home.
+    val shareActive = ShareSession.state.collectAsState().value !is ShareSession.State.Idle
+    val viewActive = ViewSession.state.collectAsState().value !is ViewSession.State.Idle
+    when {
+        shareActive || screen == Screen.SHARE -> ShareScreen { screen = Screen.HOME }
+        viewActive || screen == Screen.JOIN -> JoinScreen { screen = Screen.HOME }
+        else -> HomeScreen({ screen = Screen.SHARE }, { screen = Screen.JOIN })
     }
 }
 
@@ -184,7 +190,13 @@ private fun ShareScreen(onBack: () -> Unit) {
     var micMuted by remember { mutableStateOf(false) }
 
     val leave = { context.startService(ScreenShareService.stopIntent(context)); onBack() }
-    BackHandler(onBack = leave)
+    val minimize = { (context as? ComponentActivity)?.moveTaskToBack(true); Unit }
+    // While sharing, Back minimizes (keeps the share alive with its notification); only the
+    // Stop button / notification actually stops it. Before sharing, Back just goes Home.
+    BackHandler(onBack = when (state) {
+        is ShareSession.State.Idle, is ShareSession.State.Failed -> leave
+        else -> minimize
+    })
     KeepScreenOn()
 
     val projectionLauncher = rememberLauncherForActivityResult(
@@ -262,87 +274,77 @@ private fun ShareScreen(onBack: () -> Unit) {
 private fun JoinScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var offerInput by remember { mutableStateOf("") }
-    var answerCode by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("Paste the code your friend sent you.") }
-    var remoteTrack by remember { mutableStateOf<VideoTrack?>(null) }
-    var micTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    var connected by remember { mutableStateOf(false) }
-    var manager by remember { mutableStateOf<WebRtcManager?>(null) }
     var hasMic by remember { mutableStateOf(false) }
+    val state by ViewSession.state.collectAsState()
+    val remoteTrack by ViewSession.remoteVideo.collectAsState()
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> hasMic = granted }
-
+    ) { hasMic = it }
     LaunchedEffect(Unit) {
         hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!hasMic) permLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    DisposableEffect(Unit) { onDispose { remoteTrack = null; manager?.close() } }
+
+    // The connection lives in ViewerService, so the Activity never closes it. Back = minimize
+    // (keep watching in the background, notification stays); Leave/Disconnect = actually stop.
+    val disconnect = { context.startService(ViewerService.stopIntent(context)); onBack() }
+    val minimize = { (context as? ComponentActivity)?.moveTaskToBack(true); Unit }
 
     val track = remoteTrack
-    if (connected && track != null) {
-        BackHandler { manager?.close(); manager = null; onBack() }
-        FullscreenVideo(track, micTrack) { manager?.close(); manager = null; onBack() }
+    if (state is ViewSession.State.Live && track != null) {
+        FullscreenVideo(track, onMinimize = minimize, onLeave = disconnect)
         return
     }
 
-    BackHandler(onBack = onBack)
-    Page("Join a friend") {
-        Body(status)
-        Spacer(Modifier.height(14.dp))
-        if (answerCode == null) {
-            CodeField(offerInput, "Friend's code") { offerInput = it }
-            Spacer(Modifier.height(14.dp))
-            GradientButton("Connect", Icons.Filled.PlayArrow) {
-                val decoded = SignalBlob.decode(offerInput)
-                if (decoded == null) {
-                    toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@GradientButton
-                }
-                if (decoded.kind == SignalBlob.Kind.ANSWER) {
-                    toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@GradientButton
-                }
-                status = "Creating your reply code…"
-                RtcFactory.ensureInitialized(context)
-                RtcFactory.audioInjector = null
-                val m = WebRtcManager(
-                    onRemoteVideoTrack = { remoteTrack = it },
-                    onConnectionState = { st ->
-                        when (st) {
-                            PeerConnection.PeerConnectionState.CONNECTED -> connected = true
-                            PeerConnection.PeerConnectionState.FAILED ->
-                                status = "Connection failed. Ask for a fresh code and try again."
-                            else -> Unit
-                        }
+    when (val s = state) {
+        is ViewSession.State.Connecting -> { BackHandler(onBack = disconnect); CenterLoading("Connecting…") }
+        is ViewSession.State.Live -> { BackHandler(onBack = minimize); CenterLoading("Starting video…") }
+        is ViewSession.State.ReplyReady -> {
+            BackHandler(onBack = disconnect)
+            Page("Join a friend") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(accent),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
                     }
-                )
-                m.create()
-                if (hasMic) {
-                    val src = RtcFactory.factory.createAudioSource(MediaConstraintsHolder.empty())
-                    val t = RtcFactory.factory.createAudioTrack("voice", src)
-                    m.addTrack(t); micTrack = t
+                    Spacer(Modifier.size(10.dp))
+                    Text("Send this reply code back to your friend",
+                        color = TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                manager = m
-                m.acceptOfferAndAnswer(decoded.sdp) { answerSdp ->
-                    answerCode = SignalBlob.encode(SignalBlob.Kind.ANSWER, answerSdp)
-                    status = "Reply code ready — send it to your friend below."
+                Spacer(Modifier.height(12.dp))
+                CodeCard(s.answerCode)
+                Spacer(Modifier.height(22.dp))
+                Loading("Waiting for your friend to connect…")
+            }
+        }
+        is ViewSession.State.Failed -> {
+            BackHandler(onBack = disconnect)
+            Page("Join a friend") {
+                Text("Problem: ${s.reason}", color = Danger)
+                Spacer(Modifier.height(16.dp))
+                GradientButton("Try again", null) { context.startService(ViewerService.stopIntent(context)) }
+            }
+        }
+        is ViewSession.State.Idle -> {
+            BackHandler(onBack = onBack)
+            Page("Join a friend") {
+                Body("Paste the code your friend sent you.")
+                Spacer(Modifier.height(14.dp))
+                CodeField(offerInput, "Friend's code") { offerInput = it }
+                Spacer(Modifier.height(14.dp))
+                GradientButton("Connect", Icons.Filled.PlayArrow) {
+                    val decoded = SignalBlob.decode(offerInput)
+                    if (decoded == null) {
+                        toast(context, "Not a MineTube code. Paste the code your friend sent you."); return@GradientButton
+                    }
+                    if (decoded.kind == SignalBlob.Kind.ANSWER) {
+                        toast(context, "That's a reply code. Paste the SHARE code from the person playing the movie."); return@GradientButton
+                    }
+                    ContextCompat.startForegroundService(context, ViewerService.startIntent(context, decoded.sdp))
                 }
             }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(accent),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.size(10.dp))
-                Text("Send this reply code back to your friend",
-                    color = TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(12.dp))
-            CodeCard(answerCode!!)
-            Spacer(Modifier.height(22.dp))
-            Loading("Waiting for your friend to connect…")
         }
     }
 }
@@ -350,7 +352,7 @@ private fun JoinScreen(onBack: () -> Unit) {
 /* ----------------------------- FULLSCREEN (VLC-style) ----------------------------- */
 
 @Composable
-private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: () -> Unit) {
+private fun FullscreenVideo(track: VideoTrack, onMinimize: () -> Unit, onLeave: () -> Unit) {
     val context = LocalContext.current
     val renderer = remember {
         SurfaceViewRenderer(context).apply {
@@ -362,9 +364,9 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
     var controls by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
     var unlockHint by remember { mutableStateOf(false) }
-    var micMuted by remember { mutableStateOf(false) }
+    var micMuted by remember { mutableStateOf(ViewSession.micMuted) }
 
-    BackHandler(onBack = onLeave)
+    BackHandler(onBack = onMinimize)
 
     DisposableEffect(Unit) {
         val activity = context as? ComponentActivity
@@ -405,9 +407,9 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
             ) {
                 Pillet("Leave", onLeave)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (micTrack != null) {
+                    if (ViewSession.micTrack != null) {
                         RoundIcon(if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic) {
-                            micMuted = !micMuted; micTrack.setEnabled(!micMuted)
+                            micMuted = !micMuted; ViewSession.micMuted = micMuted
                         }
                         Spacer(Modifier.size(10.dp))
                     }

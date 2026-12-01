@@ -7,6 +7,10 @@
     <string name="sharing_notification_title">MineTube is sharing your screen</string>
     <string name="sharing_notification_text">Movie sound is being shared. Tap to open.</string>
 
+    <string name="watch_notification_channel">Watching</string>
+    <string name="watch_notification_title">MineTube is connected</string>
+    <string name="watch_notification_text">Watching with your friend. Tap to open.</string>
+
     <!-- Home -->
     <string name="home_tagline">Watch together — full screen, with movie sound.</string>
     <string name="share_my_screen">Share my screen</string>

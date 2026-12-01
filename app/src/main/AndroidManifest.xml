@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- Notification permission (Android 13+) for the mandatory sharing notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -40,11 +41,22 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service that owns the MediaProjection (screen + system audio). -->
+        <!-- Foreground service that owns the MediaProjection (screen + system audio).
+             stopWithTask=false so the share keeps running (with its notification) if the app is
+             swiped from recents — disconnect happens only from the notification / Stop. -->
         <service
             android:name=".capture.ScreenShareService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="mediaProjection|microphone" />
+
+        <!-- Foreground service that keeps the VIEWER's connection alive in the background.
+             It plays received media (mediaPlayback) and captures the mic for voice (microphone). -->
+        <service
+            android:name=".viewer.ViewerService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
 
     </application>
 </manifest>
