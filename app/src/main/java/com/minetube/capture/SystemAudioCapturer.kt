@@ -34,14 +34,17 @@ class SystemAudioCapturer(
     private var captureThread: Thread? = null
 
     private val sampleRate = RtcFactory.SAMPLE_RATE   // 48000, matches the ADM
-    private val channels = 2                           // stereo, matches the ADM stereo input
+    private val channels = 2                           // capture stereo (native movie audio)
     private val bytesPerSecond = sampleRate * channels * 2  // 16-bit
 
-    // PCM ring buffer (16-bit stereo), filled by the capture thread, drained by the audio callback.
+    // PCM ring buffer (16-bit STEREO interleaved), filled by the capture thread, drained + converted
+    // to the record callback's channel layout by onMicData.
     private val lock = Any()
     private var ring = ByteArray(bytesPerSecond / 2)   // ~500ms capacity
     private var ringLen = 0
-    private val maxRingBytes = bytesPerSecond / 5       // keep <=200ms to bound latency
+    private val maxRingBytes = bytesPerSecond * 60 / 1000  // keep <=60ms to bound latency
+    @Volatile private var flushed = false              // drop pre-connection backlog on first drain
+    @Volatile private var formatLogged = false
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -116,18 +119,47 @@ class SystemAudioCapturer(
 
     override fun onMicData(audioFormat: Int, channelCount: Int, sampleRate: Int, buffer: ByteBuffer) {
         if (!running) return
+        if (!formatLogged) {
+            formatLogged = true
+            Log.d(tag, "ADM record callback format: channels=$channelCount rate=$sampleRate bytes=${buffer.remaining()}")
+        }
         val pos = buffer.position()
         val bytes = buffer.remaining()
-        val sys = ByteArray(bytes)
-        val got = drainFromRing(sys, bytes)
+        // On the first callback (connection just went live), drop the backlog that filled while
+        // waiting to connect — keep only the newest chunk so audio isn't delayed.
+        if (!flushed) {
+            synchronized(lock) {
+                if (ringLen > bytes) {
+                    System.arraycopy(ring, ringLen - bytes, ring, 0, bytes)
+                    ringLen = bytes
+                }
+            }
+            flushed = true
+        }
+
+        // Build `bytes` of system audio in the callback's channel layout from our STEREO ring.
+        val cc = if (channelCount < 1) 1 else channelCount
+        val sys = ByteArray(bytes)              // zero-padded on underrun
+        if (cc >= 2) {
+            drainFromRing(sys, bytes)           // ring is already stereo-interleaved
+        } else {
+            // Downmix stereo ring -> mono: 2 stereo bytes-in per 1 mono byte-out pair.
+            val stereo = ByteArray(bytes * 2)
+            val got = drainFromRing(stereo, bytes * 2)
+            var o = 0
+            var s = 0
+            while (o + 1 < bytes) {
+                val l = if (s + 1 < got) sample16(stereo[s], stereo[s + 1]) else 0
+                val r = if (s + 3 < got) sample16(stereo[s + 2], stereo[s + 3]) else 0
+                val m = (l + r) / 2
+                sys[o] = (m and 0xff).toByte()
+                sys[o + 1] = ((m shr 8) and 0xff).toByte()
+                o += 2; s += 4
+            }
+        }
 
         if (micMuted) {
-            // Replace mic with system audio (pad with silence on underrun).
-            var i = 0
-            while (i < bytes) {
-                buffer.put(pos + i, if (i < got) sys[i] else 0)
-                i++
-            }
+            for (i in 0 until bytes) buffer.put(pos + i, sys[i])
             return
         }
 
@@ -135,8 +167,8 @@ class SystemAudioCapturer(
         var i = 0
         while (i + 1 < bytes) {
             val mic = sample16(buffer.get(pos + i), buffer.get(pos + i + 1))
-            val s = if (i + 1 < got) sample16(sys[i], sys[i + 1]) else 0
-            var mixed = mic + s
+            val s2 = sample16(sys[i], sys[i + 1])
+            var mixed = mic + s2
             if (mixed > Short.MAX_VALUE) mixed = Short.MAX_VALUE.toInt()
             if (mixed < Short.MIN_VALUE) mixed = Short.MIN_VALUE.toInt()
             buffer.put(pos + i, (mixed and 0xff).toByte())

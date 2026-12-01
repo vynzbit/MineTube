@@ -416,7 +416,9 @@ private fun FullscreenVideo(track: VideoTrack, micTrack: AudioTrack?, onLeave: (
             }
         }
         if (locked && unlockHint) {
-            Box(Modifier.align(Alignment.Center)) { Pillet("Unlock") { locked = false } }
+            Box(Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = 14.dp)) {
+                RoundIcon(Icons.Filled.Lock) { locked = false }
+            }
         }
     }
 }

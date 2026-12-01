@@ -134,7 +134,7 @@ class WebRtcManager(
         val lines = sdp.split("\r\n").toMutableList()
         val opusPt = lines.firstOrNull { it.startsWith("a=rtpmap:") && it.contains("opus/48000") }
             ?.substringAfter("a=rtpmap:")?.substringBefore(" ") ?: return sdp
-        val params = "stereo=1;sprop-stereo=1;maxaveragebitrate=256000;maxplaybackrate=48000;useinbandfec=1;cbr=0"
+        val params = "stereo=1;sprop-stereo=1;maxaveragebitrate=160000;maxplaybackrate=48000;useinbandfec=1"
         var found = false
         for (i in lines.indices) {
             if (lines[i].startsWith("a=fmtp:$opusPt ")) { lines[i] = "a=fmtp:$opusPt $params"; found = true }

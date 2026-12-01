@@ -51,7 +51,9 @@ object RtcFactory {
 
         val adm = JavaAudioDeviceModule.builder(app)
             .setSampleRate(SAMPLE_RATE)
-            // Stereo in/out for full-fidelity movie audio.
+            // Stereo input/output: WebRTC switches Opus to music mode for stereo (and voice mode
+            // for mono), so stereo gives much better movie audio. The capturer converts its PCM to
+            // whatever channel count the record callback actually reports, so it can never desync.
             .setUseStereoInput(true)
             .setUseStereoOutput(true)
             // We capture system audio ourselves; echo cancel / noise suppress would mangle it.
