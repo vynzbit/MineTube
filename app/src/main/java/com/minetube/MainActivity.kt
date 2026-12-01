@@ -48,7 +48,9 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -85,6 +88,7 @@ import com.minetube.rtc.MediaConstraintsHolder
 import com.minetube.rtc.RtcFactory
 import com.minetube.rtc.SignalBlob
 import com.minetube.rtc.WebRtcManager
+import com.minetube.bg.BackgroundSetup
 import com.minetube.share.ShareSession
 import com.minetube.viewer.ViewSession
 import com.minetube.viewer.ViewerService
@@ -134,15 +138,57 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot() {
+    val context = LocalContext.current
     var screen by remember { mutableStateOf(Screen.HOME) }
     // An active service-backed session takes over the UI, so returning from the background (e.g.
     // tapping the notification) resumes the live session instead of showing Home.
     val shareActive = ShareSession.state.collectAsState().value !is ShareSession.State.Idle
     val viewActive = ViewSession.state.collectAsState().value !is ViewSession.State.Idle
+    var bgPrompted by remember {
+        mutableStateOf(context.getSharedPreferences("minetube", Context.MODE_PRIVATE).getBoolean("bg_prompted", false))
+    }
     when {
         shareActive || screen == Screen.SHARE -> ShareScreen { screen = Screen.HOME }
         viewActive || screen == Screen.JOIN -> JoinScreen { screen = Screen.HOME }
         else -> HomeScreen({ screen = Screen.SHARE }, { screen = Screen.JOIN })
+    }
+    // One-time "keep alive in background" prompt, shown once a session is active.
+    if ((shareActive || viewActive) && !bgPrompted &&
+        (!BackgroundSetup.isBatteryExempt(context) || BackgroundSetup.isXiaomi())
+    ) {
+        BackgroundSetupDialog {
+            context.getSharedPreferences("minetube", Context.MODE_PRIVATE)
+                .edit().putBoolean("bg_prompted", true).apply()
+            bgPrompted = true
+        }
+    }
+}
+
+@Composable
+private fun BackgroundSetupDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = CardBg, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(22.dp)) {
+                Text("Keep connection alive", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = TextHi)
+                Spacer(Modifier.height(8.dp))
+                Text("Let MineTube run in the background so your watch session doesn't drop when you " +
+                    "switch apps or lock the screen.", fontSize = 14.sp, color = TextMut)
+                Spacer(Modifier.height(18.dp))
+                GradientButton("Allow background", null) { BackgroundSetup.requestBatteryExemption(context) }
+                if (BackgroundSetup.isXiaomi()) {
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton("Open Autostart (Xiaomi)", null) { BackgroundSetup.openAutostartSettings(context) }
+                    Spacer(Modifier.height(4.dp))
+                    Text("On Xiaomi, turn Autostart ON in the screen that opens.",
+                        fontSize = 11.sp, color = TextMut)
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    TextButton(onClick = onDismiss) { Text("Done", color = TextMut) }
+                }
+            }
+        }
     }
 }
 

@@ -20,6 +20,9 @@
     <!-- Keep CPU awake while mirroring -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Standard "allow background" system popup (like WhatsApp/Meet) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:name=".MineTubeApp"
         android:allowBackup="false"
