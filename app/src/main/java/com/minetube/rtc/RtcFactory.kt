@@ -1,6 +1,7 @@
 package com.minetube.rtc
 
 import android.content.Context
+import android.media.AudioAttributes
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
@@ -49,8 +50,17 @@ object RtcFactory {
 
         eglBase = EglBase.create()
 
+        // Play received audio on the MEDIA stream (loudspeaker, full media volume) instead of
+        // WebRTC's default VOICE_COMMUNICATION (earpiece, quiet, "phone-call" sound). This is the
+        // fix for movie audio coming through dull/quiet like a call.
+        val mediaPlayback = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+            .build()
+
         val adm = JavaAudioDeviceModule.builder(app)
             .setSampleRate(SAMPLE_RATE)
+            .setAudioAttributes(mediaPlayback)
             // Stereo input/output: WebRTC switches Opus to music mode for stereo (and voice mode
             // for mono), so stereo gives much better movie audio. The capturer converts its PCM to
             // whatever channel count the record callback actually reports, so it can never desync.
