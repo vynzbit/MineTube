@@ -70,6 +70,10 @@ class WebRtcManager(
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
             iceTransportsType = PeerConnection.IceTransportsType.ALL
+            // Keep movie audio low-latency: let the jitter buffer catch up quickly (default is off).
+            // 50 packets is libwebrtc's documented default size; fast-accelerate trims built-up delay.
+            audioJitterBufferFastAccelerate = true
+            audioJitterBufferMaxPackets = 50
         }
         pc = RtcFactory.factory.createPeerConnection(config, observer)
             ?: error("Failed to create PeerConnection")
@@ -122,6 +126,22 @@ class WebRtcManager(
         val params = sender.parameters ?: return
         for (encoding in params.encodings) {
             encoding.maxBitrateBps = bitrateBps
+        }
+        sender.parameters = params
+    }
+
+    /**
+     * Protect the movie audio: a high bitrate ceiling + a floor so it never collapses to "phone
+     * call" quality, and high priority so the video stream can't starve it of bandwidth.
+     */
+    fun setAudioQuality(maxBps: Int, minBps: Int) {
+        val sender = pc?.senders?.firstOrNull { it.track()?.kind() == MediaStreamTrack.AUDIO_TRACK_KIND }
+            ?: return
+        val params = sender.parameters ?: return
+        for (encoding in params.encodings) {
+            encoding.maxBitrateBps = maxBps
+            encoding.minBitrateBps = minBps
+            encoding.bitratePriority = 3.0
         }
         sender.parameters = params
     }

@@ -110,7 +110,10 @@ class ScreenShareService : Service() {
         ShareSession.capturer = systemAudio
 
         manager.createOffer { offerSdp ->
-            manager.setMaxVideoBitrate(10_000_000)
+            // Lower video bitrate leaves bandwidth for audio and cuts video pipeline latency
+            // (which otherwise drags audio late to stay in sync).
+            manager.setMaxVideoBitrate(5_000_000)
+            manager.setAudioQuality(maxBps = 160_000, minBps = 128_000)
             val code = SignalBlob.encode(SignalBlob.Kind.OFFER, offerSdp)
             ShareSession.setState(ShareSession.State.WaitingForViewer(code))
         }
