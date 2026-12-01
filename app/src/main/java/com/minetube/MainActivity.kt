@@ -154,9 +154,7 @@ private fun AppRoot() {
         else -> HomeScreen({ screen = Screen.SHARE }, { screen = Screen.JOIN })
     }
     // One-time "keep alive in background" prompt, shown once a session is active.
-    if ((shareActive || viewActive) && !bgPrompted &&
-        (!BackgroundSetup.isBatteryExempt(context) || BackgroundSetup.isXiaomi())
-    ) {
+    if ((shareActive || viewActive) && !bgPrompted && !BackgroundSetup.isBatteryExempt(context)) {
         BackgroundSetupDialog {
             context.getSharedPreferences("minetube", Context.MODE_PRIVATE)
                 .edit().putBoolean("bg_prompted", true).apply()
@@ -177,13 +175,6 @@ private fun BackgroundSetupDialog(onDismiss: () -> Unit) {
                     "switch apps or lock the screen.", fontSize = 14.sp, color = TextMut)
                 Spacer(Modifier.height(18.dp))
                 GradientButton("Allow background", null) { BackgroundSetup.requestBatteryExemption(context) }
-                if (BackgroundSetup.isXiaomi()) {
-                    Spacer(Modifier.height(10.dp))
-                    GhostButton("Open Autostart (Xiaomi)", null) { BackgroundSetup.openAutostartSettings(context) }
-                    Spacer(Modifier.height(4.dp))
-                    Text("On Xiaomi, turn Autostart ON in the screen that opens.",
-                        fontSize = 11.sp, color = TextMut)
-                }
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                     TextButton(onClick = onDismiss) { Text("Done", color = TextMut) }
